@@ -1,0 +1,6 @@
+# issue-radar watched repositories
+# One owner/name per line; everything after '#' is a comment.
+cli/cli
+ohmyzsh/ohmyzsh
+home-assistant/core
+prometheus/prometheus
