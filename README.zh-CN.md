@@ -23,6 +23,7 @@ go build -o dist/issue-radar.exe ./cmd/issue-radar
 ```sh
 cp repos.txt.example repos.txt      # 改成你关注的仓库
 ./dist/issue-radar.exe scan --repos repos.txt
+./dist/issue-radar.exe ui           # 只读面板：http://127.0.0.1:8789
 ```
 
 真实运行输出（2026-12-16，`cli/cli`，`--limit 8`；标题和标签由表格自身截断）：
@@ -42,6 +43,7 @@ cli/cli#14968  39d   2         70        enhancement,gh-auth,s…  Allow request
 
 ```
 issue-radar scan [--repos FILE] [--label L1,L2] [--limit N] [--json] [--no-color]
+issue-radar ui   [--port 8789] [--host 127.0.0.1] [--repos FILE] [--label L1,L2] [--limit N]
 ```
 
 | 参数 | 默认 | 说明 |
@@ -61,6 +63,29 @@ ohmyzsh/ohmyzsh   # 行内注释也可以
 ```
 
 `--label` 的过滤方式：按每个标签分别执行 `gh issue list --label <L>`，再按 issue 号去重合并、按 `updatedAt` 降序取前 `--limit` 个。
+
+### 本地只读网页面板
+
+```sh
+issue-radar ui [--port 8789] [--host 127.0.0.1] [--repos FILE] [--label L1,L2] [--limit N]
+```
+
+默认在 `http://127.0.0.1:8789` 启动一个内嵌的单页面板（HTML/CSS/JS 全部 `go:embed`，支持浅色/深色主题，无第三方依赖）：
+
+| 参数 | 默认 | 说明 |
+|------|------|------|
+| `--port N` | `8789` | 监听端口 |
+| `--host ADDR` | `127.0.0.1` | 监听地址（默认仅本机回环；无鉴权，不要暴露到不可信网络） |
+| `--repos FILE` | `repos.txt` | 仓库清单文件 |
+| `--label LIST` | 无 | 同 `scan --label` |
+| `--limit N` | `30` | 同 `scan --limit` |
+
+接口：
+
+- `GET /api/report` — 返回与 `scan --json` 完全相同的 JSON（同一 `core.Report` 结构、复用现有 scan 逻辑与 gh runner）。首次请求触发扫描，之后返回缓存结果。
+- `GET`/`POST /api/refresh` — 强制重扫并返回新报告。
+
+页面展示候选 issue（排名、仓库、issue 链接、标题、标签、认领与联动 PR 状态、评论数、`merged30`、排序原因）、被跳过的 issue、unverified issue，以及仓库级错误；支持按仓库/状态筛选和全文搜索。仓库级错误原样展示，不影响页面其它内容。
 
 ## 判定规则（不是黑箱）
 
@@ -261,6 +286,9 @@ go build -o dist/issue-radar.exe ./cmd/issue-radar
 ```
 cmd/issue-radar/main.go         CLI、参数、表格渲染、JSON 输出
 cmd/issue-radar/main_test.go    CLI 与渲染测试
+cmd/issue-radar/ui.go           ui 子命令：本地 HTTP 服务、/api/report、/api/refresh
+cmd/issue-radar/ui.html         内嵌单页面板（原生 HTML/CSS/JS）
+cmd/issue-radar/ui_test.go      面板的 httptest + fake gh 测试
 internal/core/runner.go         Runner 接口 + gh 子进程实现
 internal/core/repos.go          repos.txt 解析与校验
 internal/core/radar.go          采集、判定、打分排序、JSON 结构

@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>issue-radar</title>
+<style>
+:root {
+  --bg: #ffffff; --panel: #f6f8fa; --fg: #1f2328; --muted: #656d76;
+  --border: #d0d7de; --link: #0969da;
+  --green-bg: #dafbe1; --green-fg: #1a7f37;
+  --yellow-bg: #fff8c5; --yellow-fg: #7d4e00;
+  --red-bg: #ffebe9; --red-fg: #cf222e;
+  --blue-bg: #ddf4ff; --blue-fg: #0969da;
+  --gray-bg: #eaeef2; --gray-fg: #57606a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1117; --panel: #161b22; --fg: #e6edf3; --muted: #8b949e;
+    --border: #30363d; --link: #58a6ff;
+    --green-bg: #1b4721; --green-fg: #3fb950;
+    --yellow-bg: #4d3800; --yellow-fg: #d29922;
+    --red-bg: #5a1e1e; --red-fg: #ff7b72;
+    --blue-bg: #0c2d6b; --blue-fg: #79c0ff;
+    --gray-bg: #21262d; --gray-fg: #8b949e;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1117; --panel: #161b22; --fg: #e6edf3; --muted: #8b949e;
+  --border: #30363d; --link: #58a6ff;
+  --green-bg: #1b4721; --green-fg: #3fb950;
+  --yellow-bg: #4d3800; --yellow-fg: #d29922;
+  --red-bg: #5a1e1e; --red-fg: #ff7b72;
+  --blue-bg: #0c2d6b; --blue-fg: #79c0ff;
+  --gray-bg: #21262d; --gray-fg: #8b949e;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 20px; background: var(--bg); color: var(--fg);
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 15px; margin: 20px 0 8px; }
+.muted { color: var(--muted); }
+.summary { margin-bottom: 14px; color: var(--muted); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.toolbar input, .toolbar select, button {
+  background: var(--bg); color: var(--fg); border: 1px solid var(--border);
+  border-radius: 6px; padding: 5px 10px; font: inherit;
+}
+.toolbar input[type="search"] { flex: 1 1 220px; min-width: 160px; }
+button { cursor: pointer; }
+button:hover { background: var(--panel); }
+button:disabled { opacity: .6; cursor: default; }
+.spacer { flex: 1; }
+.error-banner {
+  border: 1px solid var(--red-fg); background: var(--red-bg); color: var(--red-fg);
+  border-radius: 6px; padding: 8px 12px; margin-bottom: 12px;
+}
+.panel {
+  border: 1px solid var(--border); border-radius: 6px; background: var(--panel);
+  padding: 8px 12px; margin-bottom: 12px;
+}
+.panel ul { margin: 4px 0 0; padding-left: 18px; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { background: var(--panel); font-weight: 600; white-space: nowrap; position: sticky; top: 0; }
+tbody tr:last-child td { border-bottom: none; }
+td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+td.nowrap { white-space: nowrap; }
+.labels { display: flex; flex-wrap: wrap; gap: 4px; }
+.label {
+  display: inline-block; padding: 0 6px; border-radius: 10px; font-size: 12px;
+  background: var(--blue-bg); color: var(--blue-fg); white-space: nowrap;
+}
+.badge {
+  display: inline-block; padding: 0 6px; border-radius: 10px; font-size: 12px;
+  white-space: nowrap; font-weight: 600;
+}
+.badge-actionable { background: var(--green-bg); color: var(--green-fg); }
+.badge-skipped { background: var(--gray-bg); color: var(--gray-fg); }
+.badge-unverified { background: var(--yellow-bg); color: var(--yellow-fg); }
+.badge-claimed { background: var(--yellow-bg); color: var(--yellow-fg); }
+.badge-open { background: var(--green-bg); color: var(--green-fg); }
+.reason { max-width: 360px; color: var(--muted); font-size: 12px; }
+.prs { margin-top: 2px; font-size: 12px; }
+.empty { padding: 24px; text-align: center; color: var(--muted); }
+footer { margin-top: 16px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>issue-radar</h1>
+  <span id="generated" class="muted"></span>
+</header>
+<div id="summary" class="summary"></div>
+
+<div class="toolbar">
+  <select id="repo-filter" aria-label="Repository"></select>
+  <select id="status-filter" aria-label="Status">
+    <option value="">All statuses</option>
+    <option value="actionable">Actionable</option>
+    <option value="skipped">Skipped</option>
+    <option value="unverified">Unverified</option>
+  </select>
+  <input id="search" type="search" placeholder="Search title, repo, #number, label, reason…" aria-label="Search">
+  <span class="spacer"></span>
+  <button id="refresh" type="button">Refresh</button>
+  <button id="theme-toggle" type="button" title="Toggle light/dark">Theme</button>
+</div>
+
+<div id="load-error" class="error-banner" hidden></div>
+<div id="repo-errors" class="error-banner" hidden></div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th class="num">#</th>
+        <th>Repo</th>
+        <th>Issue</th>
+        <th>Title</th>
+        <th>Labels</th>
+        <th>Claim / linked PR</th>
+        <th class="num">Comments</th>
+        <th class="num">Merged30</th>
+        <th>Status &amp; reason</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div id="empty" class="empty" hidden>No matching issues.</div>
+</div>
+
+<h2>Repositories</h2>
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Repo</th>
+        <th>Status</th>
+        <th class="num">Merged30</th>
+        <th class="num">Scanned</th>
+        <th class="num">Actionable</th>
+        <th class="num">Skipped</th>
+        <th class="num">Unverified issues</th>
+        <th>Error</th>
+      </tr>
+    </thead>
+    <tbody id="repo-rows"></tbody>
+  </table>
+</div>
+
+<footer>
+  Read-only local panel. <code>GET /api/report</code> serves the cached scan; <code>/api/refresh</code> forces a rescan via the local <code>gh</code> CLI.
+</footer>
+
+<script>
+(function () {
+  "use strict";
+  var state = { report: null, repo: "", status: "", q: "" };
+
+  function $(id) { return document.getElementById(id); }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    return e;
+  }
+
+  function link(url, text) {
+    var a = el("a", null, text);
+    a.href = /^https?:\/\//i.test(url || "") ? url : "#";
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    return a;
+  }
+
+  function plural(n) { return n === 1 ? "" : "s"; }
+
+  function initTheme() {
+    var saved = null;
+    try { saved = localStorage.getItem("issue-radar-theme"); } catch (e) {}
+    if (saved === "dark" || saved === "light") document.documentElement.setAttribute("data-theme", saved);
+    $("theme-toggle").addEventListener("click", function () {
+      var root = document.documentElement;
+      var cur = root.getAttribute("data-theme");
+      if (!cur) {
+        cur = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      var next = cur === "dark" ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      try { localStorage.setItem("issue-radar-theme", next); } catch (e) {}
+    });
+  }
+
+  function flatten(rep) {
+    var rows = [];
+    (rep.issues || []).forEach(function (f) { rows.push({ kind: "actionable", f: f }); });
+    (rep.skipped || []).forEach(function (f) {
+      rows.push({ kind: f.status === "unverified" ? "unverified" : "skipped", f: f });
+    });
+    return rows;
+  }
+
+  function buildRepoFilter(rep) {
+    var sel = $("repo-filter");
+    var names = [];
+    var seen = {};
+    function add(name) {
+      if (!name || seen[name]) return;
+      seen[name] = true;
+      names.push(name);
+    }
+    (rep.repos || []).forEach(function (r) { add(r.repo); });
+    flatten(rep).forEach(function (r) { add(r.f.repo); });
+    sel.replaceChildren();
+    var optAll = el("option", null, "All repositories");
+    optAll.value = "";
+    sel.appendChild(optAll);
+    names.forEach(function (name) {
+      var o = el("option", null, name);
+      o.value = name;
+      sel.appendChild(o);
+    });
+    if (state.repo && !seen[state.repo]) state.repo = "";
+    sel.value = state.repo;
+  }
+
+  function renderSummary(rep) {
+    var skipped = 0, unverifiedIssues = 0, unverifiedRepos = 0;
+    (rep.skipped || []).forEach(function (f) {
+      if (f.status === "unverified") unverifiedIssues++; else skipped++;
+    });
+    (rep.repos || []).forEach(function (r) { if (r.status === "unverified") unverifiedRepos++; });
+    var parts = [
+      (rep.issues || []).length + " actionable",
+      skipped + " skipped",
+      unverifiedIssues + " unverified issue" + plural(unverifiedIssues),
+      unverifiedRepos + " unverified repo" + plural(unverifiedRepos),
+      (rep.repos || []).length + " repo" + plural((rep.repos || []).length) + " scanned"
+    ];
+    var opts = rep.options || {};
+    if (opts.labels && opts.labels.length) parts.push("labels: " + opts.labels.join(","));
+    if (opts.limit) parts.push("limit: " + opts.limit);
+    $("summary").textContent = parts.join(" · ");
+    $("generated").textContent = rep.generated_at ? "scanned " + new Date(rep.generated_at).toLocaleString() : "";
+  }
+
+  function renderRepoErrors(rep) {
+    var box = $("repo-errors");
+    var errs = rep.errors || [];
+    if (!errs.length) { box.hidden = true; box.replaceChildren(); return; }
+    box.replaceChildren();
+    box.appendChild(el("strong", null, errs.length + " repository error" + plural(errs.length)));
+    var ul = el("ul");
+    errs.forEach(function (e) {
+      var li = el("li");
+      li.appendChild(el("strong", null, e.repo + ": "));
+      li.appendChild(document.createTextNode(e.error || "unknown error"));
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+    box.hidden = false;
+  }
+
+  function claimCell(f) {
+    var td = el("td");
+    if (f.claimed) {
+      var src = f.claim_source === "assignee" ? "claimed (assignee)" : f.claim_source === "/claim" ? "claimed (/claim)" : "claimed";
+      td.appendChild(el("span", "badge badge-claimed", src));
+      if (f.claimed_by) td.appendChild(el("span", "muted", " @" + f.claimed_by));
+    } else {
+      td.appendChild(el("span", "badge badge-open", "unclaimed"));
+    }
+    var prs = f.linked_prs || [];
+    var wrap = el("div", "prs");
+    if (prs.length) {
+      wrap.appendChild(el("span", "muted", "linked PR: "));
+      prs.forEach(function (p, i) {
+        if (i) wrap.appendChild(document.createTextNode(", "));
+        var a = link(p.url, p.repo + "#" + p.number);
+        a.title = p.title || "";
+        wrap.appendChild(a);
+        var st = p.merged ? "merged" : (p.state || "open");
+        wrap.appendChild(el("span", "muted", " (" + st + ")"));
+      });
+    } else {
+      wrap.appendChild(el("span", "muted", "no linked PR"));
+    }
+    td.appendChild(wrap);
+    return td;
+  }
+
+  function matches(row) {
+    var f = row.f;
+    if (state.status && row.kind !== state.status) return false;
+    if (state.repo && f.repo !== state.repo) return false;
+    if (!state.q) return true;
+    var hay = [
+      f.repo, "#" + f.number, f.title, (f.labels || []).join(" "), f.reason,
+      f.claim_source || "", f.claimed_by || "", f.error || ""
+    ].concat((f.linked_prs || []).map(function (p) {
+      return p.repo + "#" + p.number + " " + (p.title || "") + " " + (p.state || "") + (p.merged ? " merged" : "");
+    })).join(" ").toLowerCase();
+    return hay.indexOf(state.q) !== -1;
+  }
+
+  function renderRows(rep) {
+    var tbody = $("rows");
+    var capped = {};
+    (rep.repos || []).forEach(function (r) { capped[r.repo] = !!r.merged30_capped; });
+    var rows = flatten(rep).filter(matches);
+    tbody.replaceChildren();
+
+    rows.forEach(function (row) {
+      var f = row.f;
+      var tr = el("tr");
+
+      tr.appendChild(el("td", "num", row.kind === "actionable" && f.rank ? f.rank : "–"));
+      tr.appendChild(el("td", "nowrap", f.repo));
+
+      var tdIssue = el("td", "nowrap");
+      tdIssue.appendChild(link(f.url, "#" + f.number));
+      tr.appendChild(tdIssue);
+
+      tr.appendChild(el("td", null, f.title));
+
+      var tdLabels = el("td");
+      var lw = el("div", "labels");
+      (f.labels || []).forEach(function (name) { lw.appendChild(el("span", "label", name)); });
+      if (!lw.childNodes.length) lw.appendChild(el("span", "muted", "–"));
+      tdLabels.appendChild(lw);
+      tr.appendChild(tdLabels);
+
+      tr.appendChild(claimCell(f));
+
+      var comments = String(f.comments == null ? 0 : f.comments) + (f.comments_truncated ? "+" : "");
+      tr.appendChild(el("td", "num", comments));
+
+      var merged = String(f.merged30 == null ? 0 : f.merged30);
+      if (capped[f.repo]) merged += "+";
+      tr.appendChild(el("td", "num", merged));
+
+      var tdStatus = el("td");
+      var badgeText = row.kind === "unverified" ? "unverified" : row.kind;
+      tdStatus.appendChild(el("span", "badge badge-" + row.kind, badgeText));
+      var reason = f.reason || f.error || "";
+      if (reason) tdStatus.appendChild(el("div", "reason", reason));
+      tr.appendChild(tdStatus);
+
+      tbody.appendChild(tr);
+    });
+
+    $("empty").hidden = rows.length > 0;
+  }
+
+  function renderRepos(rep) {
+    var tbody = $("repo-rows");
+    tbody.replaceChildren();
+    (rep.repos || []).forEach(function (r) {
+      var tr = el("tr");
+      tr.appendChild(el("td", null, r.repo));
+      var tdStatus = el("td");
+      tdStatus.appendChild(el("span", "badge " + (r.status === "unverified" ? "badge-unverified" : "badge-actionable"), r.status || "ok"));
+      tr.appendChild(tdStatus);
+      var merged = String(r.merged30) + (r.merged30_capped ? "+" : "");
+      tr.appendChild(el("td", "num", merged));
+      tr.appendChild(el("td", "num", r.issues_scanned));
+      tr.appendChild(el("td", "num", r.actionable));
+      tr.appendChild(el("td", "num", r.skipped));
+      tr.appendChild(el("td", "num", r.unverified_issues || 0));
+      var tdErr = el("td");
+      if (r.error) tdErr.appendChild(el("span", "reason", r.error)); else tdErr.appendChild(el("span", "muted", "–"));
+      tr.appendChild(tdErr);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function render() {
+    var rep = state.report;
+    if (!rep) return;
+    renderSummary(rep);
+    renderRepoErrors(rep);
+    renderRows(rep);
+    renderRepos(rep);
+  }
+
+  async function load(force) {
+    var btn = $("refresh");
+    var errBox = $("load-error");
+    btn.disabled = true;
+    btn.textContent = force ? "Refreshing…" : "Loading…";
+    errBox.hidden = true;
+    try {
+      var res = await fetch(force ? "/api/refresh" : "/api/report", {
+        method: force ? "POST" : "GET",
+        headers: { "Accept": "application/json" },
+        cache: "no-store"
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status + " " + res.statusText);
+      state.report = await res.json();
+      buildRepoFilter(state.report);
+      render();
+    } catch (e) {
+      errBox.textContent = "Failed to load report: " + (e && e.message ? e.message : e);
+      errBox.hidden = false;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Refresh";
+    }
+  }
+
+  function init() {
+    initTheme();
+    $("repo-filter").addEventListener("change", function (e) { state.repo = e.target.value; render(); });
+    $("status-filter").addEventListener("change", function (e) { state.status = e.target.value; render(); });
+    $("search").addEventListener("input", function (e) { state.q = e.target.value.trim().toLowerCase(); render(); });
+    $("refresh").addEventListener("click", function () { load(true); });
+    load(false);
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

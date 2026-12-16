@@ -19,13 +19,21 @@ const usage = `issue-radar — scan GitHub repositories for issues worth claimin
 
 usage:
   issue-radar scan [--repos FILE] [--label L1,L2] [--limit N] [--json] [--no-color]
+  issue-radar ui   [--port 8789] [--host 127.0.0.1] [--repos FILE] [--label L1,L2] [--limit N]
 
-flags:
+scan flags:
   --repos FILE   repository list, one owner/name per line (default "repos.txt")
   --label LIST   comma-separated labels; an issue matches if it has ANY of them
   --limit N      inspect at most N most-recently-updated open issues per repo (default 30)
   --json         emit structured JSON instead of the table
   --no-color     disable ANSI colors
+
+ui flags (read-only local web panel):
+  --port N       listen port (default 8789)
+  --host ADDR    listen address (default 127.0.0.1)
+  --repos FILE   repository list (default "repos.txt")
+  --label LIST   comma-separated labels; an issue matches if it has ANY of them
+  --limit N      inspect at most N most-recently-updated open issues per repo (default 30)
 
 An issue is actionable when it is not claimed (no assignee, no /claim comment)
 and has no cross-referenced pull request in its timeline. Actionable issues are
@@ -54,6 +62,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "scan":
 		return runScan(context.Background(), args[1:], stdout, stderr)
+	case "ui":
+		return runUI(context.Background(), args[1:], stdout, stderr)
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return exitOK
