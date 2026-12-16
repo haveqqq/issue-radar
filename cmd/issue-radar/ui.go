@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -18,6 +19,17 @@ import (
 
 //go:embed ui.html
 var uiPage []byte
+
+// uiI18nMarker is the ui.html placeholder that carries the message table; it is
+// replaced once at startup so the page ships with both languages embedded.
+const uiI18nMarker = "/*__ISSUE_RADAR_I18N__*/"
+
+var uiPageHTML []byte
+
+func init() {
+	payload := append([]byte("window.ISSUE_RADAR_I18N = "), uiStringsJSON()...)
+	uiPageHTML = bytes.Replace(uiPage, []byte(uiI18nMarker), append(payload, ';'), 1)
+}
 
 // uiScanner holds the last scan result. Reads are served from the cache;
 // /api/refresh forces a fresh scan. Scans are serialized so concurrent
@@ -64,7 +76,7 @@ func newUIHandler(sc *uiScanner) http.Handler {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		_, _ = w.Write(uiPage)
+		_, _ = w.Write(uiPageHTML)
 	})
 	mux.HandleFunc("/api/report", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

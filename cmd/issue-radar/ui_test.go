@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -126,6 +127,9 @@ func TestUIIndexPageServedFromEmbed(t *testing.T) {
 			t.Errorf("index page missing %q", want)
 		}
 	}
+	if strings.Contains(body, uiI18nMarker) {
+		t.Errorf("message table marker %q was not replaced", uiI18nMarker)
+	}
 }
 
 func TestUIFlagValidation(t *testing.T) {
@@ -182,5 +186,143 @@ func TestUIScannerOptions(t *testing.T) {
 	rep := sc.get(context.Background(), false)
 	if rep.Options.Limit != 3 || fmt.Sprint(rep.Options.Labels) != "[good-first-issue]" {
 		t.Errorf("options = %+v", rep.Options)
+	}
+}
+
+var (
+	i18nAttrRe = regexp.MustCompile(`data-i18n(?:-html|-title|-aria|-placeholder)?="([^"]+)"`)
+	i18nCallRe = regexp.MustCompile(`\bt\("([^"]+)"`)
+	i18nVarRe  = regexp.MustCompile(`\{(\w+)\}`)
+)
+
+func placeholders(s string) map[string]bool {
+	set := map[string]bool{}
+	for _, m := range i18nVarRe.FindAllStringSubmatch(s, -1) {
+		set[m[1]] = true
+	}
+	return set
+}
+
+// Keys whose translations are legitimately identical in both languages.
+var sameInBothLanguages = map[string]bool{
+	"th.issue": true, // a GitHub issue is an "Issue" in Chinese too
+}
+
+// Every message exists in every language with the same placeholders, and the
+// two translations actually differ — that is what keeps the copy table complete.
+func TestUIStringsKeyParity(t *testing.T) {
+	en, zh := uiStrings["en"], uiStrings["zh"]
+	if len(uiStrings) != 2 {
+		t.Errorf("languages = %d, want 2 (en, zh)", len(uiStrings))
+	}
+	if len(en) == 0 || len(zh) == 0 {
+		t.Fatalf("empty language table: en=%d zh=%d", len(en), len(zh))
+	}
+	for key, enVal := range en {
+		zhVal, ok := zh[key]
+		if !ok {
+			t.Errorf("key %q missing from zh", key)
+			continue
+		}
+		if strings.TrimSpace(enVal) == "" {
+			t.Errorf("en[%q] is empty", key)
+		}
+		if strings.TrimSpace(zhVal) == "" {
+			t.Errorf("zh[%q] is empty", key)
+		}
+		if !sameInBothLanguages[key] && enVal == zhVal {
+			t.Errorf("%q is not translated: %q in both languages", key, enVal)
+		}
+		enPH, zhPH := placeholders(enVal), placeholders(zhVal)
+		for name := range enPH {
+			if name == "s" { // English-only plural marker
+				continue
+			}
+			if !zhPH[name] {
+				t.Errorf("%q: zh misses placeholder {%s}", key, name)
+			}
+		}
+		for name := range zhPH {
+			if !enPH[name] {
+				t.Errorf("%q: zh has placeholder {%s} that en does not", key, name)
+			}
+		}
+	}
+	for key := range zh {
+		if _, ok := en[key]; !ok {
+			t.Errorf("key %q missing from en", key)
+		}
+	}
+}
+
+// The page and the table cannot drift: every key referenced by ui.html must
+// exist, and every table key must be referenced (typo in either direction fails).
+func TestUIStringsKeysReferenced(t *testing.T) {
+	page := string(uiPage)
+	referenced := map[string]bool{}
+	for _, m := range i18nAttrRe.FindAllStringSubmatch(page, -1) {
+		referenced[m[1]] = true
+	}
+	for _, m := range i18nCallRe.FindAllStringSubmatch(page, -1) {
+		referenced[m[1]] = true
+	}
+	if len(referenced) < len(uiStrings["en"])/2 {
+		t.Fatalf("ui.html references only %d keys, scanning looks broken", len(referenced))
+	}
+	for key := range referenced {
+		if _, ok := uiStrings["en"][key]; !ok {
+			t.Errorf("ui.html references %q, which is not in the message table", key)
+		}
+	}
+	for key := range uiStrings["en"] {
+		// t("key") covers direct lookups; data-* attributes and small lookup
+		// maps in the page cover the rest, so a quoted key is enough evidence.
+		if !strings.Contains(page, `"`+key+`"`) {
+			t.Errorf("message %q is never used by ui.html", key)
+		}
+	}
+}
+
+// The served page carries the whole table (not just the English source text).
+func TestUII18nTableInjected(t *testing.T) {
+	const pre = "window.ISSUE_RADAR_I18N = "
+	served := string(uiPageHTML)
+	start := strings.Index(served, pre)
+	if start < 0 {
+		t.Fatalf("served page has no %q payload", pre)
+	}
+	rest := served[start+len(pre):]
+	end := strings.Index(rest, ";</script>")
+	if end < 0 {
+		t.Fatal("injected payload is not terminated by ;</script>")
+	}
+	var table map[string]map[string]string
+	if err := json.Unmarshal([]byte(rest[:end]), &table); err != nil {
+		t.Fatalf("injected message table is not valid JSON: %v", err)
+	}
+	if len(table["en"]) != len(uiStrings["en"]) || len(table["zh"]) != len(uiStrings["zh"]) {
+		t.Errorf("injected table lost messages: en=%d zh=%d", len(table["en"]), len(table["zh"]))
+	}
+	if got := table["zh"]["button.refresh"]; got != uiStrings["zh"]["button.refresh"] {
+		t.Errorf("injected zh button.refresh = %q", got)
+	}
+}
+
+// The language switch entry and its persistence/detection hooks ship in the page.
+func TestUILanguageSwitchEntry(t *testing.T) {
+	page := string(uiPage)
+	for _, want := range []string{
+		`id="lang-toggle"`,
+		`data-lang="zh"`,
+		`data-lang="en"`,
+		"issue-radar-lang",
+		"localStorage.setItem(LANG_KEY",
+		"navigator.language",
+		"document.documentElement.lang",
+		`"zh-CN"`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("ui.html missing language switch piece %q", want)
+		}
 	}
 }

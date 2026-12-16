@@ -70,7 +70,7 @@ With `--label`, issue-radar runs `gh issue list --label <L>` once per label, mer
 issue-radar ui [--port 8789] [--host 127.0.0.1] [--repos FILE] [--label L1,L2] [--limit N]
 ```
 
-Serves a self-contained single-page panel (embedded HTML/CSS/JS, light and dark themes) on `http://127.0.0.1:8789` by default:
+Serves a self-contained single-page panel (embedded HTML/CSS/JS, light and dark themes, 中文/EN switch) on `http://127.0.0.1:8789` by default:
 
 | Flag | Default | Meaning |
 |------|---------|---------|
@@ -86,6 +86,8 @@ Endpoints:
 - `GET`/`POST /api/refresh` — force a fresh scan and return the new report.
 
 The page shows actionable issues (rank, repo, issue link, title, labels, claim and linked-PR state, comments, `merged30`, reason), skipped/unverified issues, and repository-level errors, with filters by repository/status and free-text search. Repository errors are shown inline and never break the panel.
+
+The panel is bilingual: a 中文 / EN switch in the top-right corner translates every title, column header, button, tooltip, empty state and error message instantly, remembers the choice in `localStorage` (`issue-radar-lang`), falls back to the browser language on the first visit (Chinese → 中文, anything else → English) and keeps `<html lang>` in sync. Report data — issue titles, labels, ranking reasons, repository errors — is shown exactly as the scan returns it.
 
 ## Decision rules (no black box)
 
@@ -278,6 +280,7 @@ The core logic is tested through an injectable `core.Runner` (the `gh` subproces
 - `--label` multi-label OR queries, merge/dedupe and `--limit` capping;
 - the 1000 search cap marker;
 - table and JSON rendering (column names, ANSI only in color mode, stable JSON key sets);
+- web panel copy table (en/zh key parity, matching placeholders, every message used by `ui.html`) and the 中文/EN switch entry;
 - repository-level error isolation (one repo failing is `unverified`, others still succeed), issue-level timeline failures marked unverified, exit codes.
 
 ## Layout
@@ -286,7 +289,8 @@ The core logic is tested through an injectable `core.Runner` (the `gh` subproces
 cmd/issue-radar/main.go        CLI, flags, table rendering, JSON output
 cmd/issue-radar/main_test.go   CLI and rendering tests
 cmd/issue-radar/ui.go          ui subcommand: local HTTP server, /api/report, /api/refresh
-cmd/issue-radar/ui.html        embedded single-page panel (vanilla HTML/CSS/JS)
+cmd/issue-radar/ui.html        embedded single-page panel (vanilla HTML/CSS/JS, bilingual)
+cmd/issue-radar/i18n.go        web panel copy table (en + zh), injected into ui.html at startup
 cmd/issue-radar/ui_test.go     httptest + fake gh tests for the panel
 internal/core/runner.go        Runner interface + gh subprocess implementation
 internal/core/repos.go         repos.txt parsing and validation

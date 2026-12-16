@@ -70,7 +70,7 @@ ohmyzsh/ohmyzsh   # 行内注释也可以
 issue-radar ui [--port 8789] [--host 127.0.0.1] [--repos FILE] [--label L1,L2] [--limit N]
 ```
 
-默认在 `http://127.0.0.1:8789` 启动一个内嵌的单页面板（HTML/CSS/JS 全部 `go:embed`，支持浅色/深色主题，无第三方依赖）：
+默认在 `http://127.0.0.1:8789` 启动一个内嵌的单页面板（HTML/CSS/JS 全部 `go:embed`，支持浅色/深色主题、中英双语切换，无第三方依赖）：
 
 | 参数 | 默认 | 说明 |
 |------|------|------|
@@ -86,6 +86,8 @@ issue-radar ui [--port 8789] [--host 127.0.0.1] [--repos FILE] [--label L1,L2] [
 - `GET`/`POST /api/refresh` — 强制重扫并返回新报告。
 
 页面展示候选 issue（排名、仓库、issue 链接、标题、标签、认领与联动 PR 状态、评论数、`merged30`、排序原因）、被跳过的 issue、unverified issue，以及仓库级错误；支持按仓库/状态筛选和全文搜索。仓库级错误原样展示，不影响页面其它内容。
+
+面板支持中英双语：右上角的「中文 / EN」开关会即时切换所有标题、表头、按钮、提示、tooltip、空状态与错误文案，选择记在 `localStorage`（`issue-radar-lang`），首次访问按浏览器语言自动选择（中文 → 中文，其它 → 英文），并同步更新 `<html lang>`。报告数据本身——issue 标题、标签、排序原因、仓库错误——按扫描结果原样展示。
 
 ## 判定规则（不是黑箱）
 
@@ -279,6 +281,7 @@ go build -o dist/issue-radar.exe ./cmd/issue-radar
 - `--label` 多标签 OR 查询合并、按 issue 去重、截断到 `--limit`；
 - 1000 上限标记；
 - 表格与 JSON 渲染（列名、ANSI 只在着色模式出现、JSON 字段集合稳定）；
+- 网页面板文案表（中英 key 一致、占位符对应、每条文案都被 `ui.html` 使用）与「中文 / EN」切换入口；
 - 仓库级错误隔离（某仓库失败只标 unverified，其它仓库正常）、issue 级 timeline 失败标 unverified、退出码。
 
 ## 目录结构
@@ -287,7 +290,8 @@ go build -o dist/issue-radar.exe ./cmd/issue-radar
 cmd/issue-radar/main.go         CLI、参数、表格渲染、JSON 输出
 cmd/issue-radar/main_test.go    CLI 与渲染测试
 cmd/issue-radar/ui.go           ui 子命令：本地 HTTP 服务、/api/report、/api/refresh
-cmd/issue-radar/ui.html         内嵌单页面板（原生 HTML/CSS/JS）
+cmd/issue-radar/ui.html         内嵌单页面板（原生 HTML/CSS/JS，中英双语）
+cmd/issue-radar/i18n.go         网页面板文案表（中英两份），启动时注入 ui.html
 cmd/issue-radar/ui_test.go      面板的 httptest + fake gh 测试
 internal/core/runner.go         Runner 接口 + gh 子进程实现
 internal/core/repos.go          repos.txt 解析与校验
