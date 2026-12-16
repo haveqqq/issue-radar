@@ -23,6 +23,7 @@ Requires Go 1.22+ and an authenticated GitHub CLI (`gh auth login`). `go.mod` ha
 ```sh
 cp repos.txt.example repos.txt      # edit to the repositories you watch
 ./dist/issue-radar.exe scan --repos repos.txt
+./dist/issue-radar.exe ui           # read-only panel on http://127.0.0.1:8789
 ```
 
 Real run (2026-12-16, `cli/cli`, `--limit 8`; long titles and labels clipped by the table itself):
@@ -42,6 +43,7 @@ cli/cli#14968  39d   2         70        enhancement,gh-auth,s…  Allow request
 
 ```
 issue-radar scan [--repos FILE] [--label L1,L2] [--limit N] [--json] [--no-color]
+issue-radar ui   [--port 8789] [--host 127.0.0.1] [--repos FILE] [--label L1,L2] [--limit N]
 ```
 
 | Flag | Default | Meaning |
@@ -61,6 +63,29 @@ ohmyzsh/ohmyzsh   # inline comments are fine too
 ```
 
 With `--label`, issue-radar runs `gh issue list --label <L>` once per label, merges the results by issue number, sorts by `updatedAt` descending and keeps the first `--limit`.
+
+### Local web UI (read-only)
+
+```sh
+issue-radar ui [--port 8789] [--host 127.0.0.1] [--repos FILE] [--label L1,L2] [--limit N]
+```
+
+Serves a self-contained single-page panel (embedded HTML/CSS/JS, light and dark themes) on `http://127.0.0.1:8789` by default:
+
+| Flag | Default | Meaning |
+|------|---------|---------|
+| `--port N` | `8789` | listen port |
+| `--host ADDR` | `127.0.0.1` | listen address (loopback only by default; there is no auth) |
+| `--repos FILE` | `repos.txt` | repository list file |
+| `--label LIST` | none | same as `scan --label` |
+| `--limit N` | `30` | same as `scan --limit` |
+
+Endpoints:
+
+- `GET /api/report` — the same JSON document as `scan --json` (same `core.Report` schema and scan logic). The first request scans; later requests serve the cached result.
+- `GET`/`POST /api/refresh` — force a fresh scan and return the new report.
+
+The page shows actionable issues (rank, repo, issue link, title, labels, claim and linked-PR state, comments, `merged30`, reason), skipped/unverified issues, and repository-level errors, with filters by repository/status and free-text search. Repository errors are shown inline and never break the panel.
 
 ## Decision rules (no black box)
 
@@ -260,6 +285,9 @@ The core logic is tested through an injectable `core.Runner` (the `gh` subproces
 ```
 cmd/issue-radar/main.go        CLI, flags, table rendering, JSON output
 cmd/issue-radar/main_test.go   CLI and rendering tests
+cmd/issue-radar/ui.go          ui subcommand: local HTTP server, /api/report, /api/refresh
+cmd/issue-radar/ui.html        embedded single-page panel (vanilla HTML/CSS/JS)
+cmd/issue-radar/ui_test.go     httptest + fake gh tests for the panel
 internal/core/runner.go        Runner interface + gh subprocess implementation
 internal/core/repos.go         repos.txt parsing and validation
 internal/core/radar.go         collection, judgement, ranking, JSON types
