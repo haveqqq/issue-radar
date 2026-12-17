@@ -1,6 +1,25 @@
 # issue-radar
 
+> **Merged into [pr-sync](https://github.com/haveqqq/pr-sync).** The scan now
+> lives on as `pr-sync discover`, and this panel as the discover tab in
+> `pr-sync ui`. This repository keeps its tags and releases exactly as they
+> are (`v0.1.0` stays the last release) and receives no new features; whether
+> it is archived is up to its owner, so no repository setting was changed.
+> Everything below documents the frozen v0.1.0 behaviour and is kept for
+> reference.
+
 English | [简体中文](README.zh-CN.md)
+
+Migrating is a rename, not a rewrite — the flags, the `repos.txt` format and
+the JSON field names are unchanged:
+
+| issue-radar | pr-sync |
+|-------------|---------|
+| `issue-radar scan --repos FILE ...` | `pr-sync discover --repos FILE ...` |
+| `issue-radar scan --json` | `pr-sync discover --json` |
+| `issue-radar ui --repos FILE` | `pr-sync ui --repos FILE` |
+| `GET /api/report` | `GET /api/discover` |
+| `POST /api/refresh` | `GET /api/discover?refresh=1` |
 
 Scan watched GitHub repositories for issues worth claiming.
 

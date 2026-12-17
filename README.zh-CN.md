@@ -1,6 +1,22 @@
 # issue-radar
 
+> **已并入 [pr-sync](https://github.com/haveqqq/pr-sync)。** 扫描能力现在就是
+> `pr-sync discover`，网页面板成为 `pr-sync ui` 里的 discover 页签。本仓库的 tag
+> 与 release 原样保留（`v0.1.0` 仍是最新发布），不再增加新功能；是否 archive
+> 由主人决定，因此没有改动任何仓库设置。以下内容记录已冻结的 v0.1.0 行为，仅供
+> 查阅。
+
 [English](README.md) | 简体中文
+
+迁移只是改名，不是重写——参数名、`repos.txt` 格式与 JSON 字段名都没变：
+
+| issue-radar | pr-sync |
+|-------------|---------|
+| `issue-radar scan --repos FILE ...` | `pr-sync discover --repos FILE ...` |
+| `issue-radar scan --json` | `pr-sync discover --json` |
+| `issue-radar ui --repos FILE` | `pr-sync ui --repos FILE` |
+| `GET /api/report` | `GET /api/discover` |
+| `POST /api/refresh` | `GET /api/discover?refresh=1` |
 
 扫一批关注的 GitHub 仓库，找出「值得接的 issue」。
 
